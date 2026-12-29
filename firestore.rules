@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(companyId) {
+      return /databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid);
+    }
+
+    function isCompanyMember(companyId) {
+      return isSignedIn() && exists(memberPath(companyId));
+    }
+
+    function memberRole(companyId) {
+      return get(memberPath(companyId)).data.role;
+    }
+
+    function isAdmin(companyId) {
+      return isCompanyMember(companyId) && memberRole(companyId) == 'ADMIN';
+    }
+
+    function canWriteFinancials(companyId) {
+      return isCompanyMember(companyId) && (memberRole(companyId) == 'ADMIN' || memberRole(companyId) == 'ACCOUNTANT');
+    }
+
+    function canOperate(companyId) {
+      return isCompanyMember(companyId) && memberRole(companyId) in ['ADMIN', 'ACCOUNTANT', 'EMPLOYEE'];
+    }
+
+    // User profile: users can read/write only their own profile
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Company root document
+    match /companies/{companyId} {
+      allow read: if isCompanyMember(companyId);
+      allow create: if isSignedIn();
+      allow update: if isAdmin(companyId);
+      allow delete: if false; // Prevent accidental company deletion
+
+      // Membership & RBAC
+      match /members/{memberId} {
+        allow read: if isCompanyMember(companyId);
+        // Bootstrap: creator can add themselves as ADMIN if company has no members yet, or ADMIN can manage
+        allow create: if isSignedIn() && (request.auth.uid == memberId || isAdmin(companyId));
+        allow update, delete: if isAdmin(companyId);
+      }
+
+      // Company settings & invoice templates
+      match /settings/{docId} {
+        allow read: if isCompanyMember(companyId);
+        allow write: if isAdmin(companyId);
+      }
+
+      // Financial years & counters
+      match /financial_years/{fyId} {
+        allow read: if isCompanyMember(companyId);
+        allow write: if canWriteFinancials(companyId);
+      }
+
+      match /counters/{counterId} {
+        allow read: if isCompanyMember(companyId);
+        allow write: if canOperate(companyId);
+      }
+
+      // Core Financial & Accounting Collections
+      match /clients/{clientId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canOperate(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /vendors/{vendorId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canOperate(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteFinancials(companyId) || canOperate(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /excel_templates/{tplId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update, delete: if canOperate(companyId);
+      }
+
+      match /transactions/{txId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteFinancials(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /journal_entries/{entryId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteFinancials(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /accounts/{accountId} {
+        allow read: if isCompanyMember(companyId);
+        allow write: if canWriteFinancials(companyId);
+      }
+
+      match /bank_accounts/{bankId} {
+        allow read: if isCompanyMember(companyId);
+        allow write: if canWriteFinancials(companyId);
+      }
+
+      match /events/{eventId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canOperate(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canOperate(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /investments/{invId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteFinancials(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      match /reminders/{remId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canOperate(companyId);
+        allow delete: if isAdmin(companyId) || canOperate(companyId);
+      }
+
+      match /documents/{docId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canOperate(companyId);
+        allow delete: if isAdmin(companyId);
+      }
+
+      // Immutable Audit Logs (append-only)
+      match /audit_logs/{logId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

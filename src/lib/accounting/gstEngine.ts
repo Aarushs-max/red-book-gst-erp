@@ -177,7 +177,13 @@ export function computeGstSummary(
   let taxableSalesPaise = 0;
 
   for (const inv of invoices) {
-    if (inv.workbook !== "GST" || inv.status === "CANCELLED" || inv.kind === "PROFORMA" || inv.kind === "PAYMENT_RECEIPT") {
+    if (
+      inv.workbook !== "GST" ||
+      inv.status === "CANCELLED" ||
+      inv.kind === "PROFORMA" ||
+      inv.kind === "QUOTATION" ||
+      inv.kind === "PAYMENT_RECEIPT"
+    ) {
       continue;
     }
     const sign = inv.kind === "CREDIT_NOTE" ? -1 : 1;

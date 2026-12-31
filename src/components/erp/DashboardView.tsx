@@ -134,6 +134,14 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: string) => voi
     [reminders]
   );
 
+  // Total TDS across active invoices in range
+  const totalTdsPaise = useMemo(() => {
+    return invoices
+      .filter((inv) => inv.status !== "CANCELLED" && inv.kind !== "PROFORMA" && inv.kind !== "QUOTATION")
+      .filter((inv) => (!range?.startDate || inv.date >= range.startDate) && (!range?.endDate || inv.date <= range.endDate))
+      .reduce((acc, inv) => acc + (inv.internalTdsPaise || 0), 0);
+  }, [invoices, range]);
+
   const kpiCards = [
     {
       label: "Total Turnover",
@@ -190,6 +198,13 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: string) => voi
       sub: `GST Paid (Input): ${formatINR(metrics.totalGstPaidPaise)}`,
       icon: FileText,
       color: "text-violet-600 dark:text-violet-400",
+    },
+    {
+      label: "Total TDS (Private)",
+      value: formatINR(totalTdsPaise),
+      sub: "TDS deducted across bills in period",
+      icon: Receipt,
+      color: "text-amber-700 dark:text-amber-400",
     },
     {
       label: "Cash Balance",

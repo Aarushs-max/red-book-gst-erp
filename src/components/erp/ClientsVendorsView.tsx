@@ -166,7 +166,7 @@ export function ClientsVendorsView() {
       map.set(c.id, { billed: 0, paid: 0, pending: c.openingBalancePaise || 0, gst: 0, count: 0 });
     }
     for (const inv of invoices) {
-      if (inv.status === "CANCELLED" || inv.kind === "PROFORMA") continue;
+      if (inv.status === "CANCELLED" || inv.kind === "PROFORMA" || inv.kind === "QUOTATION") continue;
       const cur = map.get(inv.clientId);
       if (!cur) continue;
       cur.count++;
@@ -212,7 +212,13 @@ export function ClientsVendorsView() {
       });
     }
     for (const inv of invoices) {
-      if (inv.clientId !== selectedClient.id || inv.status === "CANCELLED" || inv.kind === "PROFORMA") continue;
+      if (
+        inv.clientId !== selectedClient.id ||
+        inv.status === "CANCELLED" ||
+        inv.kind === "PROFORMA" ||
+        inv.kind === "QUOTATION"
+      )
+        continue;
       raw.push({
         date: inv.date,
         ref: inv.invoiceNumber,

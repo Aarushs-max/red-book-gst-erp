@@ -25,7 +25,7 @@ import { calculateInvoiceLineItem, calculateInvoiceTotals, isInterStateSupply } 
 import { formatINR, getIndianFinancialYear, paiseToRupees, rupeesToPaise } from "@/lib/accounting/money";
 import { INDIAN_STATES, getStateByCode } from "@/lib/accounting/indianStates";
 import { buildInvoicePdfDoc } from "@/lib/export/pdfInvoice";
-import { exportInvoicesToExcel } from "@/lib/export/excelExport";
+import { exportInvoicesToExcel, exportSingleInvoiceKamakhyaExcel } from "@/lib/export/excelExport";
 import { downloadSampleExcelInvoiceTemplate, parseExcelInvoiceFile } from "@/lib/export/excelInvoiceImport";
 import { uploadCompanyFile } from "@/lib/firebase/erpService";
 import type {
@@ -104,6 +104,9 @@ export function InvoiceGeneratorView() {
     d.setDate(d.getDate() + 15);
     return d.toISOString().slice(0, 10);
   });
+  const [dateOfEvent, setDateOfEvent] = useState("");
+  const [placeOfEvent, setPlaceOfEvent] = useState("");
+  const [orderGivenBy, setOrderGivenBy] = useState("");
   const [reminderDate, setReminderDate] = useState("");
   const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState(company?.stateCode || "27");
   const [paymentTerms, setPaymentTerms] = useState("15 Days");
@@ -319,6 +322,9 @@ export function InvoiceGeneratorView() {
     setEditingInvoiceId(null);
     setSelectedSavedTplId("");
     setImportMsg(null);
+    setDateOfEvent("");
+    setPlaceOfEvent("");
+    setOrderGivenBy("");
     setReminderDate("");
     setTaxMode("AUTO");
     setIsPaSystemBill(false);
@@ -352,6 +358,9 @@ export function InvoiceGeneratorView() {
     setClientId(inv.clientId);
     setDate(asNew ? new Date().toISOString().slice(0, 10) : inv.date);
     setDueDate(inv.dueDate);
+    setDateOfEvent(inv.dateOfEvent || "");
+    setPlaceOfEvent(inv.placeOfEvent || "");
+    setOrderGivenBy(inv.orderGivenBy || "");
     setReminderDate(asNew ? "" : inv.reminderDate || "");
     setPlaceOfSupplyCode(inv.placeOfSupplyStateCode || "27");
     setPaymentTerms(inv.paymentTerms || "15 Days");
@@ -426,6 +435,9 @@ export function InvoiceGeneratorView() {
         workbook,
         date,
         dueDate,
+        dateOfEvent: dateOfEvent || undefined,
+        placeOfEvent: placeOfEvent.trim() || undefined,
+        orderGivenBy: orderGivenBy.trim() || undefined,
         reminderDate: reminderDate || undefined,
         financialYear: getIndianFinancialYear(date),
         clientId: selectedClient.id,
@@ -1030,6 +1042,7 @@ export function InvoiceGeneratorView() {
                 className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"
               >
                 <option value="TAX_INVOICE" className="dark:bg-slate-900">Tax Invoice (GST)</option>
+                <option value="QUOTATION" className="dark:bg-slate-900">Quotation</option>
                 <option value="NON_GST_INVOICE" className="dark:bg-slate-900">Non-GST Invoice</option>
                 <option value="PROFORMA" className="dark:bg-slate-900">Proforma Invoice</option>
                 <option value="CREDIT_NOTE" className="dark:bg-slate-900">Credit Note</option>
@@ -1087,6 +1100,35 @@ export function InvoiceGeneratorView() {
                 onChange={(e) => setReminderDate(e.target.value)}
                 title="Only visible to you on Dashboard; never printed on PDF"
                 className="w-full p-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-transparent"
+              />
+            </div>
+            <div>
+              <label className="block mb-1 font-medium">Date Of Event</label>
+              <input
+                type="date"
+                value={dateOfEvent}
+                onChange={(e) => setDateOfEvent(e.target.value)}
+                className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"
+              />
+            </div>
+            <div>
+              <label className="block mb-1 font-medium">Place Of Event</label>
+              <input
+                type="text"
+                value={placeOfEvent}
+                onChange={(e) => setPlaceOfEvent(e.target.value)}
+                placeholder="e.g. Mumbai / Venue"
+                className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"
+              />
+            </div>
+            <div>
+              <label className="block mb-1 font-medium">Order Given By</label>
+              <input
+                type="text"
+                value={orderGivenBy}
+                onChange={(e) => setOrderGivenBy(e.target.value)}
+                placeholder="Contact / PO name"
+                className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"
               />
             </div>
           </div>
@@ -1552,6 +1594,21 @@ export function InvoiceGeneratorView() {
                             >
                               <Download className="w-3.5 h-3.5" />
                             </button>
+                            {company && (
+                              <button
+                                onClick={() =>
+                                  exportSingleInvoiceKamakhyaExcel(
+                                    inv,
+                                    company,
+                                    clients.find((c) => c.id === inv.clientId)
+                                  )
+                                }
+                                className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
+                                title="Download Excel Format"
+                              >
+                                <FileSpreadsheet className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               onClick={() => openPdfAction(inv, "PRINT")}
                               className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"

@@ -7,6 +7,7 @@ export type PaymentMode = "BANK" | "CASH" | "UPI" | "CHEQUE" | "CARD" | "NEFT_RT
 export type InvoiceKind =
   | "TAX_INVOICE"
   | "NON_GST_INVOICE"
+  | "QUOTATION"
   | "PROFORMA"
   | "CREDIT_NOTE"
   | "DEBIT_NOTE"
@@ -34,6 +35,8 @@ export interface CompanyProfile {
   legalName: string;
   gstin: string;
   pan: string;
+  udyamNumber?: string;
+  sacCode?: string;
   state: string;
   stateCode: string;
   address: string;
@@ -113,6 +116,8 @@ export interface Vendor {
   address: string;
   gstin: string;
   pan: string;
+  udyamNumber?: string;
+  sacCode?: string;
   state: string;
   stateCode: string;
   category: string;
@@ -177,6 +182,9 @@ export interface Invoice {
   workbook: WorkbookType;
   date: string; // YYYY-MM-DD
   dueDate: string; // YYYY-MM-DD
+  dateOfEvent?: string;
+  placeOfEvent?: string;
+  orderGivenBy?: string;
   reminderDate?: string; // Private internal reminder date (never printed on PDF)
   financialYear: string;
   clientId: string;
@@ -289,8 +297,11 @@ export interface EventRecord {
   location: string;
   projectManager: string;
   estimatedBudgetPaise: number;
+  actualCostPaise?: number;
   clientBillingPaise: number;
   paymentsReceivedPaise: number;
+  linkedInvoiceId?: string;
+  linkedInvoiceNumber?: string;
   status: "PLANNED" | "ACTIVE" | "COMPLETED" | "CANCELLED";
   notes: string;
   createdAt: string;
@@ -326,6 +337,7 @@ export type OfficeExpenseCategory =
 export interface ExpenseRecord {
   id: string;
   scope: "EVENT" | "OFFICE";
+  classification?: "OPERATING_EXPENSE" | "INVESTMENT" | "ASSET" | "LIABILITY";
   eventId?: string;
   eventName?: string;
   vendorId?: string;

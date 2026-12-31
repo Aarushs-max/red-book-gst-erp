@@ -60,27 +60,29 @@ export function amountInWordsINR(paise: number): string {
   if (hundred) parts.push(`${ONES[hundred]} Hundred`);
   if (rest) parts.push(twoDigitsToWords(rest));
 
-  let result = `${parts.join(" ")} Rupees`;
+  let result = `Rupees ${parts.join(" ")}`;
   if (remPaise > 0) {
     result += ` and ${twoDigitsToWords(remPaise)} Paise`;
   }
-  return `${result} Only`;
+  return `${result} Only.`;
 }
 
 function invoiceTitle(kind: Invoice["kind"]): string {
   switch (kind) {
     case "TAX_INVOICE":
-      return "TAX INVOICE";
+      return "Tax Invoice";
     case "NON_GST_INVOICE":
-      return "INVOICE (NON-GST)";
+      return "Invoice (Non-GST)";
+    case "QUOTATION":
+      return "Quotation";
     case "PROFORMA":
-      return "PROFORMA INVOICE";
+      return "Proforma Invoice";
     case "CREDIT_NOTE":
-      return "CREDIT NOTE";
+      return "Credit Note";
     case "DEBIT_NOTE":
-      return "DEBIT NOTE";
+      return "Debit Note";
     case "PAYMENT_RECEIPT":
-      return "PAYMENT RECEIPT";
+      return "Payment Receipt";
   }
 }
 
@@ -92,223 +94,282 @@ export function buildInvoicePdfDoc(
 ): jsPDF {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const font = template.fontFamily || "helvetica";
-  doc.setFont(font, "normal");
+  const left = 14;
+  const right = pageWidth - 14;
+  const contentW = right - left;
+  const font = template.fontFamily || "times";
+  const compName = company.name || "Kamakhya Events";
 
-  // Header Banner
-  doc.setFillColor(248, 250, 252);
-  doc.rect(12, 10, pageWidth - 24, 34, "F");
-  doc.setDrawColor(203, 213, 225);
-  doc.rect(12, 10, pageWidth - 24, 34, "S");
-
-  // Company Name & Details (Left)
+  // Top Header Box (Gray background with bold Navy Company Name)
+  let y = 12;
+  doc.setFillColor(217, 217, 217);
+  doc.rect(left, y, contentW, 14, "FD");
   doc.setFont(font, "bold");
-  doc.setFontSize(14);
-  doc.setTextColor(15, 23, 42);
-  doc.text(company.legalName || company.name, 16, 18);
+  doc.setFontSize(22);
+  doc.setTextColor(30, 58, 110);
+  doc.text(compName, pageWidth / 2, y + 10, { align: "center" });
+  y += 14;
 
+  // Address, Udyam/SAC/GST, Contact/Email rows
+  doc.setTextColor(15, 23, 42);
   doc.setFont(font, "normal");
   doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  const addrLines = doc.splitTextToSize(company.address || "", 95);
-  doc.text(addrLines, 16, 23);
-  const metaY = 23 + addrLines.length * 4;
-  doc.text(
-    `GSTIN: ${company.gstin || "N/A"}  |  State: ${company.state} (${company.stateCode})`,
-    16,
-    metaY
-  );
-  doc.text(`Email: ${company.email || "-"}  |  Ph: ${company.phone || "-"}`, 16, metaY + 4);
 
-  // Invoice Title & Meta (Right)
-  doc.setFont(font, "bold");
-  doc.setFontSize(13);
-  doc.setTextColor(30, 58, 138);
-  doc.text(invoiceTitle(invoice.kind), pageWidth - 16, 18, { align: "right" });
+  const infoRows = [
+    `Address : ${company.address || "Shop no-9, Jolly Board Building, Karve Nagar, Kanjurmarg (East) Mumbai - 400042."}`,
+    `${company.udyamNumber ? `Udyam - ${company.udyamNumber}   ` : ""}${company.sacCode ? `SAC Code :- ${company.sacCode} / ` : ""}Gst No - ${company.gstin || "N/A"}`,
+    `Contact No /- ${company.phone || "-"}     email id /- ${company.email || "-"}`,
+  ];
 
-  doc.setFont(font, "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`Invoice #: ${invoice.invoiceNumber}`, pageWidth - 16, 25, { align: "right" });
-  doc.text(`Date: ${invoice.date}`, pageWidth - 16, 30, { align: "right" });
-  doc.text(`Due Date: ${invoice.dueDate}`, pageWidth - 16, 35, { align: "right" });
-  doc.text(
-    `Supply: ${invoice.isInterState ? "Inter-State (IGST)" : "Intra-State (CGST+SGST)"}`,
-    pageWidth - 16,
-    40,
-    { align: "right" }
-  );
-
-  // Bill To Box
-  const billY = 48;
-  doc.setDrawColor(226, 232, 240);
-  doc.rect(12, billY, pageWidth - 24, 26, "S");
-  doc.setFont(font, "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text("BILL TO", 16, billY + 5);
-
-  doc.setFont(font, "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(15, 23, 42);
-  doc.text(invoice.clientName, 16, billY + 11);
-
-  doc.setFont(font, "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(51, 65, 85);
-  const clientAddr = client?.billingAddress || "";
-  if (clientAddr) {
-    doc.text(doc.splitTextToSize(clientAddr, 110), 16, billY + 16);
+  for (const rowText of infoRows) {
+    doc.rect(left, y, contentW, 5.5, "S");
+    doc.text(rowText, pageWidth / 2, y + 3.9, { align: "center", maxWidth: contentW - 4 });
+    y += 5.5;
   }
-  doc.text(
-    `Client GSTIN: ${invoice.clientGstin || "Unregistered"}  |  Place of Supply: ${invoice.clientState} (${invoice.placeOfSupplyStateCode})`,
-    16,
-    billY + 23
-  );
 
-  // Line Items Table
-  const isGst = invoice.workbook === "GST";
-  const head = isGst
-    ? [
-        [
-          "#",
-          "Description",
-          ...(template.showHsnColumn ? ["HSN/SAC"] : []),
-          "Qty",
-          "Rate",
-          "Taxable",
-          invoice.isInterState ? "IGST" : "CGST + SGST",
-          "Total",
-        ],
-      ]
-    : [["#", "Description", "Qty", "Rate", "Amount"]];
+  // Document Title Row (Tax Invoice / Quotation / etc.)
+  doc.rect(left, y, contentW, 6.5, "S");
+  doc.setFont(font, "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(30, 58, 110);
+  doc.text(invoiceTitle(invoice.kind), pageWidth / 2, y + 4.5, { align: "center" });
+  y += 6.5;
 
-  const body = invoice.items.map((item, idx) => {
-    if (!isGst) {
-      return [
-        String(idx + 1),
-        item.description,
-        `${item.quantity} ${item.unit}`,
-        formatPdfINR(item.ratePaise),
-        formatPdfINR(item.totalPaise),
-      ];
-    }
-    const taxStr = invoice.isInterState
-      ? `${formatPdfINR(item.igstPaise)} (${item.gstRatePercent}%)`
-      : `${formatPdfINR(item.cgstPaise + item.sgstPaise)} (${item.gstRatePercent}%)`;
-    return [
-      String(idx + 1),
-      item.description,
-      ...(template.showHsnColumn ? [item.hsnSac || "-"] : []),
-      `${item.quantity} ${item.unit}`,
-      formatPdfINR(item.ratePaise),
-      formatPdfINR(item.taxableAmountPaise),
-      taxStr,
-      formatPdfINR(item.totalPaise),
-    ];
-  });
+  // Spacer row
+  doc.rect(left, y, contentW, 3.5, "S");
+  y += 3.5;
+
+  // Bill To & Invoice Metadata Grid
+  const col1W = 28;
+  const col2W = 68;
+  const col3W = 30;
+  const col4W = contentW - col1W - col2W - col3W;
+  const clientAddr = client?.billingAddress || "";
+  const isQuote = invoice.kind === "QUOTATION";
 
   autoTable(doc, {
-    startY: billY + 30,
-    head,
-    body,
-    margin: { left: 12, right: 12 },
-    styles: { font, fontSize: 8.5, cellPadding: 2.5 },
-    headStyles: { fillColor: [30, 58, 138], textColor: 255, fontStyle: "bold" },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
+    startY: y,
+    margin: { left, right: left },
+    theme: "grid",
+    styles: {
+      font,
+      fontSize: 8.5,
+      cellPadding: 1.8,
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+      textColor: [15, 23, 42],
+    },
+    body: [
+      [
+        { content: "Bill To:-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.clientName, colSpan: 3, styles: { fontStyle: "bold" } },
+      ],
+      [
+        { content: "Address:-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: clientAddr || "-", colSpan: 3, styles: { minCellHeight: 11 } },
+      ],
+      [
+        { content: "GST No :-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.clientGstin || "Unregistered" },
+        { content: "Date Of Event :-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.dateOfEvent || "-" },
+      ],
+      [
+        { content: "Place Of Event :-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.placeOfEvent || invoice.clientState || "-" },
+        { content: isQuote ? "Quotation No :-" : "Invoice No :-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.invoiceNumber, styles: { fontStyle: "bold" } },
+      ],
+      [
+        { content: isQuote ? "Quote Date :-" : "Invoice Date :-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.date },
+        { content: "Order Given By :-", styles: { fontStyle: "bold", halign: "center" } },
+        { content: invoice.orderGivenBy || client?.contactPerson || "-" },
+      ],
+    ],
+    columnStyles: {
+      0: { cellWidth: col1W },
+      1: { cellWidth: col2W },
+      2: { cellWidth: col3W },
+      3: { cellWidth: col4W },
+    },
   });
 
-  const finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 120) + 6;
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 35) + 3.5;
 
-  // Totals Summary (Right)
-  const summaryX = pageWidth - 82;
-  let curY = finalY;
-  doc.setFontSize(9);
-  doc.setTextColor(51, 65, 85);
+  // Line Items Table: Sr.No | Description | Qty | Price
+  const itemRows: (string | { content: string; styles?: Record<string, unknown> })[][] = invoice.items.map(
+    (item, idx) => [
+      { content: String(idx + 1), styles: { halign: "center" } },
+      { content: item.description },
+      { content: `${item.quantity} ${item.unit}`.trim(), styles: { halign: "center" } },
+      { content: formatPdfINR(item.taxableAmountPaise), styles: { halign: "right" } },
+    ]
+  );
 
-  const addRow = (label: string, val: string, bold = false) => {
-    doc.setFont(font, bold ? "bold" : "normal");
-    doc.text(label, summaryX, curY);
-    doc.text(val, pageWidth - 14, curY, { align: "right" });
-    curY += 5.5;
-  };
-
-  addRow("Subtotal (Taxable):", formatPdfINR(invoice.subtotalPaise));
-  if (isGst) {
-    if (invoice.isInterState) {
-      addRow("IGST:", formatPdfINR(invoice.igstTotalPaise));
-    } else {
-      addRow("CGST:", formatPdfINR(invoice.cgstTotalPaise));
-      addRow("SGST:", formatPdfINR(invoice.sgstTotalPaise));
-    }
+  // Pad to minimum 10 rows to preserve the clean Kamakhya Events invoice proportions
+  while (itemRows.length < 10) {
+    itemRows.push(["", "", "", ""]);
   }
-  if (invoice.roundOffPaise !== 0) {
-    addRow("Round Off:", formatPdfINR(invoice.roundOffPaise));
-  }
-  doc.setDrawColor(148, 163, 184);
-  doc.line(summaryX, curY - 2, pageWidth - 12, curY - 2);
-  doc.setFontSize(10.5);
-  doc.setTextColor(15, 23, 42);
-  addRow("Grand Total:", formatPdfINR(invoice.grandTotalPaise), true);
 
-  // Amount in words (Left)
+  autoTable(doc, {
+    startY: y,
+    margin: { left, right: left },
+    theme: "grid",
+    head: [["Sr.No", "Description", "Qty", "Price"]],
+    body: itemRows,
+    styles: {
+      font,
+      fontSize: 8.5,
+      cellPadding: 1.8,
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+      textColor: [15, 23, 42],
+      minCellHeight: 5.5,
+    },
+    headStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [15, 23, 42],
+      fontStyle: "bold",
+      halign: "center",
+      lineColor: [0, 0, 0],
+      lineWidth: 0.3,
+    },
+    columnStyles: {
+      0: { cellWidth: 20 },
+      1: { cellWidth: contentW - 20 - 24 - 38 },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 38 },
+    },
+  });
+
+  y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 60;
+
+  // Tax rows logic: show CGST 9%, SGST 9%, IGST 18% cleanly with Rs. 0.00 for inactive
+  const isGst = invoice.workbook === "GST";
+  const cgstDisplay = isGst && !invoice.isInterState ? formatPdfINR(invoice.cgstTotalPaise) : "Rs. 0.00";
+  const sgstDisplay = isGst && !invoice.isInterState ? formatPdfINR(invoice.sgstTotalPaise) : "Rs. 0.00";
+  const igstDisplay = isGst && invoice.isInterState ? formatPdfINR(invoice.igstTotalPaise) : "Rs. 0.00";
+
+  // Bank Details + Totals Split Table
+  autoTable(doc, {
+    startY: y,
+    margin: { left, right: left },
+    theme: "grid",
+    styles: {
+      font,
+      fontSize: 8.5,
+      cellPadding: 1.8,
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+      textColor: [15, 23, 42],
+    },
+    body: [
+      [
+        { content: "Bank Details", colSpan: 2, styles: { fontStyle: "bold" } },
+        { content: "Total", styles: { fontStyle: "bold", halign: "center" } },
+        { content: formatPdfINR(invoice.subtotalPaise), styles: { fontStyle: "bold", halign: "right" } },
+      ],
+      [
+        { content: `Name /- ${compName}`, colSpan: 2 },
+        { content: "9 % CGST", styles: { fontStyle: "bold", halign: "center" } },
+        { content: cgstDisplay, styles: { halign: "right" } },
+      ],
+      [
+        { content: `A/C No : ${company.bankAccountNumber || "-"}`, colSpan: 2 },
+        { content: "9 % SGST", styles: { fontStyle: "bold", halign: "center" } },
+        { content: sgstDisplay, styles: { halign: "right" } },
+      ],
+      [
+        { content: `IFSC Code /- ${company.bankIfsc || "-"}`, colSpan: 2 },
+        { content: "18 % IGST", styles: { fontStyle: "bold", halign: "center" } },
+        { content: igstDisplay, styles: { halign: "right" } },
+      ],
+      [
+        {
+          content: `Bank Name /- ${company.bankName || "-"}   Branch /- ${company.bankBranch || "-"}`,
+          colSpan: 2,
+        },
+        { content: "Grand Total", styles: { fontStyle: "bold", halign: "center" } },
+        { content: formatPdfINR(invoice.grandTotalPaise), styles: { fontStyle: "bold", halign: "right" } },
+      ],
+    ],
+    columnStyles: {
+      0: { cellWidth: contentW - 24 - 38 - 40 },
+      1: { cellWidth: 40 },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 38 },
+    },
+  });
+
+  y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 32;
+
+  // In Words + Authorized Signatory Split Box
+  const wordsBoxW = contentW - 62;
+  const sigBoxW = 62;
+  const wordsH = 22;
+
+  doc.setDrawColor(0, 0, 0);
+  doc.rect(left, y, wordsBoxW, wordsH, "S");
+  doc.rect(left + wordsBoxW, y, sigBoxW, wordsH, "S");
+
   doc.setFont(font, "bold");
   doc.setFontSize(8.5);
-  doc.text("Amount in Words:", 12, finalY);
-  doc.setFont(font, "normal");
-  doc.text(doc.splitTextToSize(amountInWordsINR(invoice.grandTotalPaise), 100), 12, finalY + 5);
+  doc.setTextColor(30, 58, 110);
+  const wordsText = doc.splitTextToSize(`In words :- ${amountInWordsINR(invoice.grandTotalPaise)}`, wordsBoxW - 4);
+  doc.text(wordsText, left + 2, y + 9);
 
-  // Bank Details & Terms
-  let bottomY = Math.max(curY + 8, finalY + 24);
-  if (template.showBankDetails && company.bankName) {
-    doc.setFont(font, "bold");
-    doc.setFontSize(8.5);
-    doc.text("Bank Details for Payment:", 12, bottomY);
-    doc.setFont(font, "normal");
-    doc.text(
-      `Bank: ${company.bankName} | A/C: ${company.bankAccountNumber} | IFSC: ${company.bankIfsc}`,
-      12,
-      bottomY + 4.5
-    );
-    if (company.upiId) {
-      doc.text(`UPI ID: ${company.upiId}`, 12, bottomY + 9);
-    }
-    bottomY += 15;
-  }
-
-  // Terms
-  const termsText = invoice.paymentTerms
-    ? `Payment Terms: ${invoice.paymentTerms}\n${template.termsAndConditions}`
-    : template.termsAndConditions;
-  doc.setFont(font, "bold");
-  doc.setFontSize(8);
-  doc.text("Terms & Conditions:", 12, bottomY);
-  doc.setFont(font, "normal");
-  doc.text(doc.splitTextToSize(termsText, 115), 12, bottomY + 4);
-
-  // Signature block
+  // Signature inside right box
   const shouldShowSig =
     invoice.includeSignature !== undefined ? invoice.includeSignature : template.showSignature;
+  doc.setTextColor(15, 23, 42);
   if (shouldShowSig) {
-    doc.setFont(font, "bold");
-    doc.setFontSize(8.5);
-    doc.text(`For ${company.name}`, pageWidth - 14, bottomY, { align: "right" });
     const sigImg = template.signatureImageDataUrl || template.signatureImageUrl;
     if (sigImg && sigImg.startsWith("data:image/")) {
       try {
         const imgFmt = sigImg.includes("image/png") ? "PNG" : "JPEG";
-        doc.addImage(sigImg, imgFmt, pageWidth - 46, bottomY + 2, 32, 13);
+        doc.addImage(sigImg, imgFmt, left + wordsBoxW + 14, y + 1.5, 34, 11);
       } catch {
-        // Ignore invalid image data URL
+        // Ignore invalid image
       }
     }
-    doc.setFont(font, "normal");
-    doc.text(template.authorizedSignatoryName || "Authorized Signatory", pageWidth - 14, bottomY + 18, {
-      align: "right",
-    });
-    doc.setFontSize(7.5);
-    doc.text(template.authorizedSignatoryTitle || "", pageWidth - 14, bottomY + 22, { align: "right" });
   }
+  doc.setFont(font, "bold");
+  doc.setFontSize(8);
+  doc.text(`For, ${compName}`, left + wordsBoxW + sigBoxW / 2, y + 15.5, { align: "center" });
+  doc.text(`( ${template.authorizedSignatoryName || "Authorized Signatory"} )`, left + wordsBoxW + sigBoxW / 2, y + 19.5, {
+    align: "center",
+  });
+
+  y += wordsH;
+
+  // Footer Notes Rows
+  const footerNotes = [
+    `Note /- Make all checks payable to ${compName}.`,
+    "We are registered under Udyam (MSME), Government of India.",
+    "All the equipments provided on rental basis only .",
+  ];
+  doc.setFont(font, "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 58, 110);
+
+  for (const line of footerNotes) {
+    doc.rect(left, y, contentW, 5.5, "S");
+    doc.text(line, left + 2, y + 3.9);
+    y += 5.5;
+  }
+
+  // Thank You Row
+  doc.rect(left, y, contentW, 6.5, "S");
+  doc.setFont(font, "bold");
+  doc.setTextColor(15, 23, 42);
+  doc.text(`"Thank you for choosing us."`, pageWidth / 2, y + 4.5, { align: "center" });
+  y += 6.5;
+
+  // Heavy Outer Frame Border
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.7);
+  doc.rect(left, 12, contentW, y - 12, "S");
 
   return doc;
 }

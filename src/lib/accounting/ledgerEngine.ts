@@ -82,7 +82,13 @@ export function computeDashboardMetrics(params: {
   let totalRevenuePaise = 0;
 
   for (const inv of filteredInvoices) {
-    if (inv.status === "CANCELLED" || inv.kind === "PROFORMA" || inv.kind === "PAYMENT_RECEIPT") continue;
+    if (
+      inv.status === "CANCELLED" ||
+      inv.kind === "PROFORMA" ||
+      inv.kind === "QUOTATION" ||
+      inv.kind === "PAYMENT_RECEIPT"
+    )
+      continue;
     const sign = inv.kind === "CREDIT_NOTE" ? -1 : 1;
     // Turnover & Revenue exclude GST (taxable value)
     if (inv.workbook === "GST") {
@@ -141,7 +147,13 @@ export function computeDashboardMetrics(params: {
   let totalInvoicesCount = 0;
 
   for (const inv of params.invoices) {
-    if (inv.status === "CANCELLED" || inv.kind === "PROFORMA" || inv.kind === "PAYMENT_RECEIPT") continue;
+    if (
+      inv.status === "CANCELLED" ||
+      inv.kind === "PROFORMA" ||
+      inv.kind === "QUOTATION" ||
+      inv.kind === "PAYMENT_RECEIPT"
+    )
+      continue;
     totalInvoicesCount++;
     if (inv.balanceDuePaise > 0) {
       outstandingClientPaymentsPaise += inv.balanceDuePaise;
@@ -206,7 +218,13 @@ export function computeDashboardMetrics(params: {
   };
 
   for (const inv of filteredInvoices) {
-    if (inv.status === "CANCELLED" || inv.kind === "PROFORMA" || inv.kind === "PAYMENT_RECEIPT") continue;
+    if (
+      inv.status === "CANCELLED" ||
+      inv.kind === "PROFORMA" ||
+      inv.kind === "QUOTATION" ||
+      inv.kind === "PAYMENT_RECEIPT"
+    )
+      continue;
     const m = inv.date.slice(0, 7);
     const sign = inv.kind === "CREDIT_NOTE" ? -1 : 1;
     ensureMonth(m).revenuePaise += sign * inv.subtotalPaise;
@@ -282,7 +300,13 @@ export function computeProfitAndLoss(params: {
 
   let totalRevenuePaise = 0;
   for (const inv of filteredInvoices) {
-    if (inv.status === "CANCELLED" || inv.kind === "PROFORMA" || inv.kind === "PAYMENT_RECEIPT") continue;
+    if (
+      inv.status === "CANCELLED" ||
+      inv.kind === "PROFORMA" ||
+      inv.kind === "QUOTATION" ||
+      inv.kind === "PAYMENT_RECEIPT"
+    )
+      continue;
     const sign = inv.kind === "CREDIT_NOTE" ? -1 : 1;
     totalRevenuePaise += sign * inv.subtotalPaise;
   }

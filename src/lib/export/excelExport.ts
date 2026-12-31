@@ -1,6 +1,64 @@
 import * as XLSX from "xlsx";
-import type { AccountingTransaction, Invoice } from "@/types/erp";
+import type { AccountingTransaction, Client, CompanyProfile, Invoice } from "@/types/erp";
 import { paiseToRupees } from "@/lib/accounting/money";
+import { amountInWordsINR } from "./pdfInvoice";
+
+export function exportSingleInvoiceKamakhyaExcel(
+  inv: Invoice,
+  company: CompanyProfile,
+  client?: Client
+): void {
+  const isGst = inv.workbook === "GST";
+  const cgst = isGst && !inv.isInterState ? paiseToRupees(inv.cgstTotalPaise) : 0;
+  const sgst = isGst && !inv.isInterState ? paiseToRupees(inv.sgstTotalPaise) : 0;
+  const igst = isGst && inv.isInterState ? paiseToRupees(inv.igstTotalPaise) : 0;
+
+  const rows: (string | number)[][] = [
+    [company.name || "Kamakhya Events"],
+    [`Address : ${company.address || ""}`],
+    [
+      `${company.udyamNumber ? `Udyam - ${company.udyamNumber}  ` : ""}${company.sacCode ? `SAC Code :- ${company.sacCode} / ` : ""}Gst No - ${company.gstin || ""}`,
+    ],
+    [`Contact No /- ${company.phone || ""}   email id /- ${company.email || ""}`],
+    [inv.kind === "QUOTATION" ? "Quotation" : "Tax Invoice"],
+    [],
+    ["Bill To:-", inv.clientName],
+    ["Address:-", client?.billingAddress || ""],
+    ["GST No :-", inv.clientGstin || "Unregistered", "Date Of Event :-", inv.dateOfEvent || ""],
+    ["Place Of Event :-", inv.placeOfEvent || inv.clientState || "", "Invoice No :-", inv.invoiceNumber],
+    ["Invoice Date :-", inv.date, "Order Given By :-", inv.orderGivenBy || client?.contactPerson || ""],
+    [],
+    ["Sr.No", "Description", "Qty", "Price"],
+    ...inv.items.map((it, i) => [
+      i + 1,
+      it.description,
+      `${it.quantity} ${it.unit}`.trim(),
+      paiseToRupees(it.taxableAmountPaise),
+    ]),
+    [],
+    ["Bank Details", "", "Total", paiseToRupees(inv.subtotalPaise)],
+    [`Name /- ${company.name}`, "", "9 % CGST", cgst],
+    [`A/C No : ${company.bankAccountNumber || ""}`, "", "9 % SGST", sgst],
+    [`IFSC Code /- ${company.bankIfsc || ""}`, "", "18 % IGST", igst],
+    [
+      `Bank Name /- ${company.bankName || ""}   Branch /- ${company.bankBranch || ""}`,
+      "",
+      "Grand Total",
+      paiseToRupees(inv.grandTotalPaise),
+    ],
+    [],
+    [`In words :- ${amountInWordsINR(inv.grandTotalPaise)}`, "", `For, ${company.name}`],
+    [`Note /- Make all checks payable to ${company.name}.`],
+    ["We are registered under Udyam (MSME), Government of India."],
+    ["All the equipments provided on rental basis only ."],
+    ['"Thank you for choosing us."'],
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Invoice");
+  XLSX.writeFile(wb, `${inv.invoiceNumber.replace(/[/\\]/g, "_")}.xlsx`);
+}
 
 export function exportTransactionsToExcel(
   transactions: AccountingTransaction[],

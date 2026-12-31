@@ -13,6 +13,7 @@ export interface LineItemInput {
   gstRatePercent: number;
   supplyMode: GstSupplyMode;
   isTaxInclusive: boolean;
+  isPaSystem?: boolean;
 }
 
 /**
@@ -95,6 +96,7 @@ export function calculateInvoiceLineItem(
     sgstPaise,
     igstPaise,
     totalPaise,
+    isPaSystem: input.isPaSystem,
   };
 }
 

@@ -17,6 +17,8 @@ import {
   Lock,
   Bell,
   Edit2,
+  PenTool,
+  Volume2,
 } from "lucide-react";
 import { useErp } from "@/context/ErpContext";
 import { calculateInvoiceLineItem, calculateInvoiceTotals, isInterStateSupply } from "@/lib/accounting/gstEngine";
@@ -47,6 +49,7 @@ interface DraftLine {
   gstRatePercent: number;
   supplyMode: GstSupplyMode;
   isTaxInclusive: boolean;
+  isPaSystem?: boolean;
 }
 
 interface DraftVendorCost {
@@ -91,6 +94,9 @@ export function InvoiceGeneratorView() {
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [kind, setKind] = useState<InvoiceKind>("TAX_INVOICE");
   const [workbook, setWorkbook] = useState<WorkbookType>("GST");
+  const [taxMode, setTaxMode] = useState<"AUTO" | "CGST_SGST_18" | "IGST_18" | "NO_GST" | "CUSTOM">("AUTO");
+  const [isPaSystemBill, setIsPaSystemBill] = useState(false);
+  const [includeSignature, setIncludeSignature] = useState(invoiceTemplate.showSignature);
   const [clientId, setClientId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(() => {
@@ -127,8 +133,11 @@ export function InvoiceGeneratorView() {
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [selectedSavedTplId, setSelectedSavedTplId] = useState("");
 
-  // Template editor state
+  // Template editor & signature state
   const [tplDraft, setTplDraft] = useState(invoiceTemplate);
+  const sigInputRef = useRef<HTMLInputElement>(null);
+  const sigCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [isDrawingSig, setIsDrawingSig] = useState(false);
 
   const selectedClient = clients.find((c) => c.id === clientId);
 
@@ -146,10 +155,40 @@ export function InvoiceGeneratorView() {
     setWorkbook(k === "NON_GST_INVOICE" ? "NON_GST" : "GST");
   };
 
-  const isInterState = useMemo(
-    () => isInterStateSupply(company?.stateCode || "27", placeOfSupplyCode),
-    [company?.stateCode, placeOfSupplyCode]
-  );
+  const isInterState = useMemo(() => {
+    if (taxMode === "IGST_18") return true;
+    if (taxMode === "CGST_SGST_18") return false;
+    return isInterStateSupply(company?.stateCode || "27", placeOfSupplyCode);
+  }, [taxMode, company?.stateCode, placeOfSupplyCode]);
+
+  const applyTaxMode = (modeVal: "AUTO" | "CGST_SGST_18" | "IGST_18" | "NO_GST" | "CUSTOM") => {
+    setTaxMode(modeVal);
+    if (modeVal === "NO_GST") {
+      setWorkbook("NON_GST");
+      setKind("NON_GST_INVOICE");
+      setLines((prev) => prev.map((l) => ({ ...l, gstRatePercent: 0 })));
+    } else if (modeVal === "CGST_SGST_18" || modeVal === "IGST_18") {
+      setWorkbook("GST");
+      if (kind === "NON_GST_INVOICE") setKind("TAX_INVOICE");
+      setLines((prev) => prev.map((l) => ({ ...l, gstRatePercent: 18 })));
+    } else {
+      setWorkbook("GST");
+      if (kind === "NON_GST_INVOICE") setKind("TAX_INVOICE");
+    }
+  };
+
+  const handleSignatureImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setTplDraft((prev) => ({ ...prev, signatureImageDataUrl: reader.result as string, showSignature: true }));
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
 
   const computedItems = useMemo(
     () =>
@@ -165,6 +204,7 @@ export function InvoiceGeneratorView() {
             gstRatePercent: l.gstRatePercent,
             supplyMode: l.supplyMode,
             isTaxInclusive: l.isTaxInclusive,
+            isPaSystem: l.isPaSystem || isPaSystemBill,
           },
           { workbook, isInterState }
         )
@@ -280,6 +320,9 @@ export function InvoiceGeneratorView() {
     setSelectedSavedTplId("");
     setImportMsg(null);
     setReminderDate("");
+    setTaxMode("AUTO");
+    setIsPaSystemBill(false);
+    setIncludeSignature(invoiceTemplate.showSignature);
     setVendorCosts([]);
     setEventCostRupees("");
     setTdsPercent("0");
@@ -303,6 +346,9 @@ export function InvoiceGeneratorView() {
     setEditingInvoiceId(asNew ? null : inv.id);
     setKind(inv.kind);
     setWorkbook(inv.workbook);
+    setTaxMode(inv.workbook === "NON_GST" ? "NO_GST" : inv.isInterState ? "IGST_18" : "CGST_SGST_18");
+    setIsPaSystemBill(Boolean(inv.isPaSystem));
+    setIncludeSignature(inv.includeSignature !== undefined ? inv.includeSignature : invoiceTemplate.showSignature);
     setClientId(inv.clientId);
     setDate(asNew ? new Date().toISOString().slice(0, 10) : inv.date);
     setDueDate(inv.dueDate);
@@ -406,6 +452,8 @@ export function InvoiceGeneratorView() {
         internalEventCostPaise: internalProfitCalc.eventPaise > 0 ? internalProfitCalc.eventPaise : undefined,
         internalTdsPercent: internalProfitCalc.tdsRate > 0 ? internalProfitCalc.tdsRate : undefined,
         internalTdsPaise: internalProfitCalc.tdsPaise > 0 ? internalProfitCalc.tdsPaise : undefined,
+        isPaSystem: isPaSystemBill || computedItems.some((it) => it.isPaSystem),
+        includeSignature,
         createdBy: existing?.createdBy || user?.uid || "sandbox",
         createdAt: existing?.createdAt || now,
         updatedAt: now,
@@ -778,6 +826,123 @@ export function InvoiceGeneratorView() {
                 className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"
               />
             </div>
+
+            {/* Digital Signature Manager */}
+            <div className="sm:col-span-2 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold flex items-center gap-1.5">
+                  <PenTool className="w-4 h-4 text-blue-600" />
+                  Authorized Digital Signature (Printed on All Invoices)
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tplDraft.showSignature}
+                    onChange={(e) => setTplDraft({ ...tplDraft, showSignature: e.target.checked })}
+                  />
+                  <span className="font-semibold">Print Signature on Invoices</span>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={sigInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleSignatureImageUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => sigInputRef.current?.click()}
+                  className="px-3 py-2 rounded-lg bg-blue-700 text-white font-semibold cursor-pointer"
+                >
+                  Upload Signature Image (PNG/JPG)
+                </button>
+                {tplDraft.signatureImageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setTplDraft({ ...tplDraft, signatureImageDataUrl: undefined })}
+                    className="px-3 py-2 rounded-lg border border-rose-300 text-rose-600 font-semibold cursor-pointer"
+                  >
+                    Remove Signature
+                  </button>
+                )}
+              </div>
+
+              {tplDraft.signatureImageDataUrl && (
+                <div className="p-2 bg-white rounded-lg border border-slate-200 inline-block">
+                  <img
+                    src={tplDraft.signatureImageDataUrl}
+                    alt="Authorized Signature"
+                    className="h-16 object-contain"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-slate-500">Or draw your signature below and click Apply:</div>
+                <canvas
+                  ref={sigCanvasRef}
+                  width={320}
+                  height={90}
+                  onMouseDown={(e) => {
+                    const canvas = sigCanvasRef.current;
+                    if (!canvas) return;
+                    const ctx = canvas.getContext("2d");
+                    if (!ctx) return;
+                    const rect = canvas.getBoundingClientRect();
+                    ctx.beginPath();
+                    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = "#0f172a";
+                    setIsDrawingSig(true);
+                  }}
+                  onMouseMove={(e) => {
+                    if (!isDrawingSig) return;
+                    const canvas = sigCanvasRef.current;
+                    if (!canvas) return;
+                    const ctx = canvas.getContext("2d");
+                    if (!ctx) return;
+                    const rect = canvas.getBoundingClientRect();
+                    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                    ctx.stroke();
+                  }}
+                  onMouseUp={() => setIsDrawingSig(false)}
+                  onMouseLeave={() => setIsDrawingSig(false)}
+                  className="bg-white border border-slate-300 rounded-lg cursor-crosshair"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const canvas = sigCanvasRef.current;
+                      if (!canvas) return;
+                      const ctx = canvas.getContext("2d");
+                      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+                    }}
+                    className="px-2.5 py-1 rounded-md border border-slate-300 text-[11px]"
+                  >
+                    Clear Pad
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const canvas = sigCanvasRef.current;
+                      if (!canvas) return;
+                      setTplDraft((prev) => ({
+                        ...prev,
+                        signatureImageDataUrl: canvas.toDataURL("image/png"),
+                        showSignature: true,
+                      }));
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-semibold"
+                  >
+                    Apply Drawn Signature
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
           <div className="flex justify-end gap-2">
             <button onClick={() => setMode("LIST")} className="px-4 py-2 rounded-xl border border-slate-200">
@@ -926,16 +1091,56 @@ export function InvoiceGeneratorView() {
             </div>
           </div>
 
-          {workbook === "GST" && (
-            <div className="text-xs px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200">
-              Tax Rule:{" "}
-              <strong>
-                {isInterState
-                  ? "Inter-State Supply → IGST applies"
-                  : "Intra-State Supply → CGST + SGST (50/50) applies"}
-              </strong>
+          {/* 4 GST Tax Modes + PA System Asset + Digital Signature Toggles */}
+          <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-blue-900 dark:text-blue-200">Select GST / Tax Mode:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "CGST_SGST_18", label: "CGST 9% + SGST 9% (18%)" },
+                  { id: "IGST_18", label: "IGST 18%" },
+                  { id: "NO_GST", label: "No GST (0%)" },
+                  { id: "CUSTOM", label: "Custom GST %" },
+                  { id: "AUTO", label: "Auto by State" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => applyTaxMode(opt.id as typeof taxMode)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer ${
+                      taxMode === opt.id
+                        ? "bg-blue-700 text-white"
+                        : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+
+            <div className="flex flex-wrap items-center gap-5 pt-1 border-t border-blue-200/60 dark:border-blue-900/60">
+              <label className="flex items-center gap-2 cursor-pointer font-semibold text-indigo-700 dark:text-indigo-300">
+                <input
+                  type="checkbox"
+                  checked={isPaSystemBill}
+                  onChange={(e) => setIsPaSystemBill(e.target.checked)}
+                />
+                <Volume2 className="w-3.5 h-3.5" />
+                PA System Asset Bill (Track on Dashboard)
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={includeSignature}
+                  onChange={(e) => setIncludeSignature(e.target.checked)}
+                />
+                <PenTool className="w-3.5 h-3.5" />
+                Include Digital Signature on PDF
+              </label>
+            </div>
+          </div>
 
           {/* Line Items */}
           <div className="space-y-2">

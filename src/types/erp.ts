@@ -79,6 +79,7 @@ export interface InvoiceTemplateConfig {
   authorizedSignatoryName: string;
   authorizedSignatoryTitle: string;
   signatureImageUrl?: string;
+  signatureImageDataUrl?: string;
   updatedAt: string;
 }
 
@@ -141,6 +142,7 @@ export interface InvoiceLineItem {
   sgstPaise: number;
   igstPaise: number;
   totalPaise: number;
+  isPaSystem?: boolean;
 }
 
 export interface InvoiceVendorCost {
@@ -202,6 +204,8 @@ export interface Invoice {
   internalEventCostPaise?: number;
   internalTdsPercent?: number;
   internalTdsPaise?: number;
+  isPaSystem?: boolean;
+  includeSignature?: boolean;
   pdfStoragePath?: string;
   pdfDownloadUrl?: string;
   linkedTransactionId?: string;

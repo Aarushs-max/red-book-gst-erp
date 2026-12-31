@@ -287,10 +287,21 @@ export function buildInvoicePdfDoc(
   doc.text(doc.splitTextToSize(termsText, 115), 12, bottomY + 4);
 
   // Signature block
-  if (template.showSignature) {
+  const shouldShowSig =
+    invoice.includeSignature !== undefined ? invoice.includeSignature : template.showSignature;
+  if (shouldShowSig) {
     doc.setFont(font, "bold");
     doc.setFontSize(8.5);
     doc.text(`For ${company.name}`, pageWidth - 14, bottomY, { align: "right" });
+    const sigImg = template.signatureImageDataUrl || template.signatureImageUrl;
+    if (sigImg && sigImg.startsWith("data:image/")) {
+      try {
+        const imgFmt = sigImg.includes("image/png") ? "PNG" : "JPEG";
+        doc.addImage(sigImg, imgFmt, pageWidth - 46, bottomY + 2, 32, 13);
+      } catch {
+        // Ignore invalid image data URL
+      }
+    }
     doc.setFont(font, "normal");
     doc.text(template.authorizedSignatoryName || "Authorized Signatory", pageWidth - 14, bottomY + 18, {
       align: "right",

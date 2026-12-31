@@ -38,6 +38,22 @@ function requireDb() {
   return db;
 }
 
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export async function logAuditEvent(
   companyId: string,
   actor: { uid: string; email: string },
@@ -209,7 +225,7 @@ export async function saveExcelTemplatesList(
 ): Promise<void> {
   const db = requireDb();
   await setDoc(doc(db, "companies", companyId, "settings", "excel_templates"), {
-    items,
+    items: stripUndefined(items),
     updatedAt: new Date().toISOString(),
   });
   await logAuditEvent(companyId, actor, {
@@ -227,7 +243,7 @@ export async function saveCompanyProfile(
 ): Promise<void> {
   const db = requireDb();
   await updateDoc(doc(db, "companies", companyId), {
-    ...updates,
+    ...stripUndefined(updates),
     updatedAt: new Date().toISOString(),
   });
   await logAuditEvent(companyId, actor, {
@@ -245,7 +261,7 @@ export async function saveInvoiceTemplate(
 ): Promise<void> {
   const db = requireDb();
   await setDoc(doc(db, "companies", companyId, "settings", "invoice_template"), {
-    ...template,
+    ...stripUndefined(template),
     updatedAt: new Date().toISOString(),
   });
   await logAuditEvent(companyId, actor, {
@@ -265,7 +281,9 @@ export async function upsertEntity<T extends { id: string }>(
   summary: string
 ): Promise<void> {
   const db = requireDb();
-  await setDoc(doc(db, "companies", companyId, subcollection, entity.id), entity, { merge: true });
+  await setDoc(doc(db, "companies", companyId, subcollection, entity.id), stripUndefined(entity), {
+    merge: true,
+  });
   await logAuditEvent(companyId, actor, {
     action: isNew ? "CREATE" : "UPDATE",
     collection: subcollection,
